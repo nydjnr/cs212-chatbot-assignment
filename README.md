@@ -33,4 +33,3 @@ use when Git is configured locally.
 Repository: https://github.com/nydjnr/cs212-chatbot-assignment
 
 Project progress is tracked in `specs/constitution/roadmap.md`.
-

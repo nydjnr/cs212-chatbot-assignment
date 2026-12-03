@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS 212 Chat App: Code Tutorial</title>
+<style>
+:root{color-scheme:light;--ink:#202a35;--muted:#526273;--paper:#fff;--wash:#f3f6fa;--blue:#2456a6;--line:#d9e0e8;--code:#17202b}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--wash);color:var(--ink);font:16px/1.62 system-ui,-apple-system,"Segoe UI",sans-serif}
+.layout{max-width:1100px;margin:auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:26px;padding:28px 18px}
+nav{position:sticky;top:18px;align-self:start;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px}nav strong{display:block;margin-bottom:8px}nav a{display:block;color:var(--blue);text-decoration:none;padding:4px 0;font-size:14px}
+main{min-width:0}.hero,.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:24px;margin-bottom:18px}.hero{border-top:5px solid var(--blue)}h1{font-size:clamp(1.7rem,4vw,2.6rem);line-height:1.12;margin:.2em 0 .4em}h2{font-size:1.45rem;margin:.1em 0 .5em}h3{font-size:1.05rem;margin:1.1em 0 .35em}.muted,small{color:var(--muted)}.path{font:600 .88rem ui-monospace,Consolas,monospace;color:var(--blue);margin:14px 0 6px}pre{overflow:auto;background:var(--code);color:#edf3fa;border-radius:9px;padding:15px;font:13px/1.5 ui-monospace,Consolas,monospace}code{font-family:ui-monospace,Consolas,monospace}p code,li code{background:#edf2f7;padding:.06em .3em;border-radius:4px}ol,ul{padding-left:1.35em}li{margin:.22em 0}.formula{border-left:3px solid var(--blue);padding:8px 12px;background:#f2f6fc;font-family:ui-monospace,Consolas,monospace;margin:12px 0}.example{background:#f6f8fa;border-radius:8px;padding:12px 14px}.qa{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}details{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fbfcfe}summary{cursor:pointer;font-weight:650;color:var(--blue)}.answer{margin:.65em 0 0}.tag{display:inline-block;border-radius:99px;background:#eaf0fa;padding:2px 9px;color:var(--blue);font-size:.82rem}footer{padding:18px;color:var(--muted);font-size:.9rem}
+@media(max-width:760px){.layout{display:block;padding:12px}nav{position:static;margin-bottom:14px}nav a{display:inline-block;margin-right:10px}.hero,.card{padding:18px}pre{font-size:12px}}
+@media print{@page{size:letter;margin:.5in}body{background:#fff;font-size:10pt;line-height:1.45}.layout{display:block;max-width:none;padding:0}.layout>nav{display:none}.hero,.card{box-shadow:none;border:1px solid #aeb8c4;break-inside:auto;margin:0 0 10px;padding:12px}.hero{break-after:auto}h2,h3{break-after:avoid}a{color:inherit;text-decoration:none}pre{white-space:pre-wrap;word-break:break-word;font-size:7.8pt;break-inside:avoid}.path{break-after:avoid}.example,.qa,#verify,#glossary{break-inside:avoid}details{break-inside:avoid}details>*:not(summary){display:block!important}summary{list-style:none}footer{padding:8px 0}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="Contents"><strong>Contents</strong>
+<a href="#read">How to read</a><a href="#approach">Problem and approach</a><a href="#rules">Rules and data</a><a href="#markov">Markov maps</a><a href="#generation">Generation</a><a href="#spell">Spell checker</a><a href="#mood">Mood replies</a><a href="#history">Saved history</a><a href="#limits">Limits</a><a href="#verify">Verification</a><a href="#glossary">Glossary</a>
+</nav>
+<main>
+<header class="hero">
+<span class="tag">CS 212 - Nana Yaw Danquah</span>
+<h1>Understanding the Chat App</h1>
+<p>A short guide to the ideas used by the project and where they appear in its Python files. The code examples are copied from the project. This tutorial is an explanation; it does not run the Python code.</p>
+<p class="muted">The supplied tests passed: 52 of 52. The measured training text has 642 words, 234 different words, 498 bigram keys, and 610 trigram keys.</p>
+</header>
+<section class="card" id="read"><h2>1. How to read this tutorial</h2>
+<p>Each section introduces one idea, points to the exact source file, then works through a small example. Technical terms have short hover definitions where they first appear. At the end of each topic, open <b>Show answers</b> to check yourself.</p>
+<p>The examples use actual project data or the small examples in its validation files. Your personal notes about which choices you made or found difficult were not supplied, so the tutorial does not guess at them.</p></section>
+<section class="card" id="approach"><h2>2. The problem and approach</h2>
+<p>The app reads a line from the user. It first tries ordered response rules. If none match, it scores mood and may append a sentence generated from the training text. It remembers a name during a session, saves turns to a text file, and can count words from saved user turns.</p>
+<p>The main path is <code>src/main.py</code> → <code>src/session.py</code> → responder, mood, Markov and spell-checker helpers. The analyser is a separate command-line program in <code>src/analyser.py</code>.</p></section>
+<section class="card" id="rules"><h2>3. Rules, patterns, and order</h2>
+<p>A <dfn tabindex="0" title="A compact pattern language for finding text">regular expression</dfn> describes text to look for. <code>\b</code> means a word boundary; <code>(\w+)</code> captures a word for reuse in the reply. The <dfn tabindex="0" title="An ordered collection whose items can be checked one by one">list</dfn> of rules is checked from top to bottom, so the first match wins.</p>
+<div class="path">src/responder.py - rule table</div>
+<pre><code>RULES = [
+    (r"my name is (\w+)", "Nice to meet you, {0}."),
+    (r"\bwhat is your name\b", "I am ChatBot."),
+    (r"\b(who|what) are you\b", "I am a small chat bot built in Python."),
+    (r"\bhow are you\b", "I am doing well, thanks for asking."),
+    (r"\b(hello|hi|hey)\b", "Hello! How can I help?"),
+    (r"\b(thanks|thank you)\b", "You are welcome."),
+    (r"\bhelp\b", "Try saying hello, telling me your name, or asking who I am."),
+    (r"\bweather\b", "I cannot check the weather, but I hope it is nice."),
+    (r"\b(bye|goodbye|see you)\b", "Goodbye! Talk soon."),
+]</code></pre>
+<ol><li><code>responder.py:13</code> starts the rule list.</li><li><code>responder.py:14</code> captures the name; <code>{0}</code> is filled from that capture.</li><li><code>responder.py:15-22</code> add the other response patterns in order.</li><li><code>responder.py:23</code> ends the list.</li></ol>
+<div class="path">src/responder.py - matching function</div>
+<pre><code>def find_reply(message):
+    """Return the reply for one message (a string)."""
+    message = message.strip()
+    if message == "":
+        return EMPTY_REPLY
+    for pattern, template in RULES:
+        match = re.search(pattern, message, re.IGNORECASE)
+        if match:
+            return template.format(*match.groups())
+    # Only after every rule has been tried and none matched.
+    return FALLBACK_REPLY</code></pre>
+<ol><li><code>responder.py:26-27</code> defines a function that accepts one message.</li><li><code>:28-30</code> trims outer spaces and handles empty input.</li><li><code>:31-32</code> tries each pattern in order, ignoring case.</li><li><code>:33-34</code> returns the first matching template, filled with captured text.</li><li><code>:35-36</code> returns the fallback only after all rules fail.</li></ol>
+<div class="example"><b>Example.</b> In <code>hello my name is Ada</code>, both greeting and name text are present. The name pattern is earlier in the list, so the reply is <code>Nice to meet you, Ada.</code>. In <code>this is a test</code>, the <code>hi</code> letters are inside another word; the word boundary prevents a greeting match.</div>
+<div class="qa"><details><summary>Show answers: check your understanding</summary><p class="answer"><b>1. Why does rule order matter?</b><br>The function returns as soon as a rule matches. Moving the greeting above the name rule can change which response wins.</p><p class="answer"><b>2. What if “hi” is typed inside “this”?</b><br>The <code>\b</code> boundaries require a whole word, so that partial match does not trigger the greeting.</p></details></div>
+</section>
+<section class="card" id="markov"><h2>4. Counting words and building successor maps</h2>
+<p>A <dfn tabindex="0" title="A key-value collection used for lookup">dictionary</dfn> stores word counts. A <dfn tabindex="0" title="An ordered, immutable sequence">tuple</dfn> can serve as a dictionary key; the <dfn tabindex="0" title="A mapping from a word group to the words seen after it">successor map</dfn> keeps repeated next words in its lists, preserving how often each occurred.</p>
+<div class="path">src/markov.py - count_words and build_successors</div>
+<pre><code>def count_words(words):
+    """Return a dictionary: word -> how many times it appears."""
+    counts = {}
+    for word in words:
+        counts[word] = counts.get(word, 0) + 1
+    return counts
+
+
+def build_successors(words, order=2):
+    """Return the successor map for keys of `order` consecutive words.
+
+    Each key is a tuple of `order` words. Each value is the list of words that
+    came right after that key in the text. A word that follows the key twice
+    is in the list twice, so random.choice picks it twice as often.
+    """
+    successors = {}
+    for i in range(len(words) - order):
+        key = tuple(words[i:i + order])
+        next_word = words[i + order]
+        if key not in successors:
+            successors[key] = []
+        successors[key].append(next_word)
+    return successors</code></pre>
+<ol><li><code>markov.py:30</code> starts an empty count dictionary.</li><li><code>:31-32</code> visits each word and adds one to its existing count, or starts from zero.</li><li><code>:33</code> returns the finished counts.</li><li><code>:43</code> starts an empty successor map.</li><li><code>:44</code> visits each position where a full key and a following word exist.</li><li><code>:45-46</code> make the tuple key and read its next word.</li><li><code>:47-49</code> create a successor list when needed and append the next word.</li><li><code>:50</code> returns the map.</li></ol>
+<div class="formula">count(w) = number of times word w appears<br>successors[(w₁,w₂)] = every word that follows that pair</div>
+<div class="example"><b>Example.</b> For <code>the cat sat on the mat the cat ran</code>, <code>count_words</code> gives <code>the: 3</code> and <code>cat: 2</code>. The bigram key <code>("the", "cat")</code> maps to <code>["sat", "ran"]</code>. Because <code>sat</code> and <code>ran</code> each occur once after that pair, each has equal selection chance there.</div>
+<div class="qa"><details><summary>Show answers: check your understanding</summary><p class="answer"><b>1. Why is the key a tuple?</b><br>Dictionary keys must be hashable; lists can change, while tuples cannot.</p><p class="answer"><b>2. If “sat” appeared twice in that successor list, what changes?</b><br>It could be chosen twice as often as a successor that appears once, because the generator chooses from the list.</p></details></div>
+</section>
+<section class="card" id="generation"><h2>5. Bigram and trigram generation</h2>
+<p>A <dfn tabindex="0" title="A transition model where the next word depends on recent context">Markov chain</dfn> chooses a next word from recent context. A <dfn tabindex="0" title="A Markov model whose key contains two consecutive words">bigram model</dfn> uses the last two words as context. A <dfn tabindex="0" title="A Markov model whose key contains three consecutive words">trigram model</dfn> uses the last three. <code>random.choice</code> samples from observed successors, so repeated entries act like frequency weights.</p>
+<div class="path">src/markov.py - generation step</div>
+<pre><code>    while len(out) &lt; length:
+        options = None
+        if order == 3 and len(out) &gt;= 3:
+            options = models[3].get(tuple(out[-3:]))
+        if not options:
+            options = bigrams.get(tuple(out[-2:]))
+        if not options:
+            break
+        out.append(rng.choice(options))
+    return " ".join(out)</code></pre>
+<ol><li><code>markov.py:81</code> continues until the requested length.</li><li><code>:82</code> clears the candidate successor list for this step.</li><li><code>:83-84</code> tries the three-word key when trigram mode is selected.</li><li><code>:85-86</code> uses the two-word key if no trigram successors were found.</li><li><code>:87-88</code> stops at a dead end.</li><li><code>:89-90</code> randomly chooses one successor, appends it, and joins the output words.</li></ol>
+<div class="formula">P(next word = w | key) = count(w after key) ÷ total successors for key</div>
+<div class="example"><b>Example from the validation file.</b> With words <code>a b c d b c</code> and a start of <code>a b</code>, trigram mode produces <code>a b c d b c d b</code>. When the current trigram has no successor, the code tries the matching bigram instead. A <dfn tabindex="0" title="A starting value that makes random choices repeatable">seed</dfn> makes the random choices repeatable in a test.</div>
+<div class="qa"><details><summary>Show answers: check your understanding</summary><p class="answer"><b>1. What if the current trigram has no successor but its last two words do?</b><br>The generator falls back to that bigram for this step.</p><p class="answer"><b>2. What is gained and lost with longer keys?</b><br>Trigrams use more distinct dictionary keys and can preserve longer local phrases, but each exact context may occur less often and have fewer possible continuations.</p></details></div>
+</section>
+<section class="card" id="spell"><h2>6. Spell suggestions with sets</h2>
+<p>The spell checker uses a <dfn tabindex="0" title="A collection of unique items with fast membership checks">set</dfn> for known words. Unknown words are compared with nearby-length candidates by <dfn tabindex="0" title="A standard-library tool that scores similarity between character sequences">difflib</dfn>.</p>
+<div class="path">src/spellcheck.py - load_word_list and is_known</div>
+<pre><code>def load_word_list(path):
+    """Read a word list (one word per line) and return a set of lowercase words."""
+    words = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            word = line.strip().lower()
+            if word != "":
+                words.add(word)
+    return words
+
+
+def is_known(word, known):
+    """Return True if the word is in the set `known` (ignoring upper/lower case)."""
+    return word.lower() in known</code></pre>
+<ol><li><code>spellcheck.py:11</code> creates an empty set.</li><li><code>:12-14</code> opens the file, reads each line, trims spaces, and lowercases the word.</li><li><code>:15-17</code> skips blank lines, adds words to the set, and returns it.</li><li><code>:20-22</code> lowercases a lookup word and checks whether it is in the set.</li></ol>
+<p class="muted">General Python background: set membership is expected to take constant time on average. A missing word in a 100,000-item list may require 100,000 comparisons; a set usually needs about one membership lookup.</p>
+<div class="path">src/spellcheck.py - suggest</div>
+<pre><code>def suggest(word, known):
+    """Return the closest known word, or None if nothing is close enough."""
+    word = word.lower()
+    candidates = []
+    for other in known:
+        if abs(len(other) - len(word)) &lt;= 2:
+            candidates.append(other)
+    matches = difflib.get_close_matches(word, candidates, n=1, cutoff=0.7)
+    if len(matches) &gt; 0:
+        return matches[0]
+    return None</code></pre>
+<ol><li><code>spellcheck.py:27</code> normalizes case.</li><li><code>:28-31</code> keeps candidate words whose lengths differ by at most two.</li><li><code>:32</code> asks <code>difflib</code> for at most one match with a similarity cutoff of 0.7.</li><li><code>:33-35</code> returns that suggestion or <code>None</code>.</li></ol>
+<div class="example"><b>Example from the tests.</b> With known words <code>hello</code>, <code>world</code>, and <code>help</code>, <code>suggest("helo", known)</code> returns <code>hello</code>. The set handles exact known-word membership separately from suggestion ranking.</div>
+<div class="qa"><details><summary>Show answers: check your understanding</summary><p class="answer"><b>1. What does <code>is_known</code> check?</b><br>It lowercases the input and checks whether it is a member of the known-word set.</p><p class="answer"><b>2. What if a candidate differs in length by more than two characters?</b><br>The function filters it out before calling <code>difflib</code>, so it cannot be returned.</p></details></div></section><section class="card" id="mood"><h2>7. Mood-based reply scores</h2><p>The mood selector counts words in two small positive and negative lists. The score is the positive count minus the negative count; its sign chooses a reply tone.</p><div class="path">src/mood.py - score and tone</div>
+<pre><code>def score(message):
+    """Number of positive words minus number of negative words."""
+    total = 0
+    for word in re.findall(r"[a-z']+", message.lower()):
+        if word in POSITIVE:
+            total += 1
+        if word in NEGATIVE:
+            total -= 1
+    return total
+
+
+def tone_for(value):
+    if value &gt; 0:
+        return "upbeat"
+    if value &lt; 0:
+        return "supportive"
+    return "neutral"</code></pre>
+<ol><li><code>mood.py:47</code> starts the score at zero.</li><li><code>:48</code> lowercases the message and extracts word-like tokens.</li><li><code>:49-52</code> adds one for each positive token and subtracts one for each negative token.</li><li><code>:53</code> returns the total.</li><li><code>:56-61</code> maps positive, negative, and zero to the three tones.</li></ol>
+<div class="formula">mood score = positive-word count - negative-word count</div>
+<div class="example"><b>Example.</b> <code>good good bad</code> has two positive hits and one negative hit: <code>2 - 1 = 1</code>, so its tone is upbeat.</div>
+<div class="qa"><details><summary>Show answers: check your understanding</summary><p class="answer"><b>1. What tone does “good but sad” get?</b><br>The positive and negative hits cancel to zero, so the neutral tone is selected.</p><p class="answer"><b>2. What does the code do with “not happy”?</b><br>It still counts <code>happy</code> as positive. This simple word-list score does not handle negation.</p></details></div></section>
+<section class="card" id="history"><h2>8. Session files and word counts</h2>
+<p><code>ChatSession</code> stores the <dfn tabindex="0" title="The ordered record of user messages and bot replies">transcript</dfn> as speaker/text pairs. A <dfn tabindex="0" title="A common word optionally excluded from frequency counts">stopword</dfn> can be excluded. Saving one turn per line lets the analyser select lines that begin with <code>user: </code>.</p>
+<div class="path">src/session.py - save and load</div>
+<pre><code>def save(self, path):
+    """Write the transcript to a text file, one turn per line: `user: hello`."""
+    with open(path, "w", encoding="utf-8") as f:
+        for speaker, text in self.turns:
+            f.write(speaker + ": " + text + "\n")
+
+def load(self, path):
+    """Replace self.turns with the turns read from a file made by save()."""
+    turns = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line == "":
+                continue
+            # split ONCE, so a ": " inside the text stays in the text
+            speaker, text = line.split(": ", 1)
+            turns.append((speaker, text))
+    self.turns = turns</code></pre>
+<ol><li><code>session.py:36-38</code> opens the file and writes each speaker and message on a line.</li><li><code>:42-43</code> creates a fresh list and reads the file line by line.</li><li><code>:44-47</code> removes the line ending and skips blank lines.</li><li><code>:48-50</code> splits only at the first <code>: </code> and stores the turn.</li><li><code>:51</code> replaces the session transcript with the loaded turns.</li></ol>
+<div class="path">src/analyser.py - top_words</div>
+<pre><code>def top_words(words, stopwords, n=10):
+    """Return the n most common words as a list of (word, count) tuples."""
+    counts = {}
+    for word in words:
+        if word in stopwords:
+            continue
+        counts[word] = counts.get(word, 0) + 1
+    items = sorted(counts.items(), key=sort_key)
+    return items[:n]</code></pre>
+<ol><li><code>analyser.py:43</code> starts the counts.</li><li><code>:44-46</code> ignores stopwords and visits the remaining words.</li><li><code>:47</code> increments each word count.</li><li><code>:48-49</code> sorts by descending count (then alphabetically) and keeps the first <code>n</code>.</li></ol>
+<div class="example"><b>Example from the validation file.</b> User turns <code>Hello hello World!</code> and <code>the world</code> become the words <code>hello, hello, world, the, world</code>. If <code>the</code> is ignored, <code>hello</code> and <code>world</code> each have count 2.</div>
+<div class="qa"><details><summary>Show answers: check your understanding</summary><p class="answer"><b>1. Why can the analyser identify user words?</b><br>Saved user turns start with the prefix <code>user: </code>, so it can skip bot lines.</p><p class="answer"><b>2. What if a saved message contains a newline?</b><br>The plain format does not escape it, so it can appear as an extra line and make loading or counting ambiguous. A structured format would handle that more safely.</p></details></div>
+</section>
+<section class="card" id="limits"><h2>9. Where the implementation is simpler than the theory</h2>
+<ul><li>The Markov generator remembers only two or three words. It can make locally familiar but nonsensical sentences; it does not model grammar or meaning.</li><li>The mood feature uses a small positive/negative word list. It does not understand negation or context, so “not happy” still counts “happy”.</li><li><code>difflib</code> similarity is not the same as edit distance. The candidate length filter and 0.7 cutoff are simple practical choices.</li><li>Transcript lines do not escape embedded newlines. The current tests cover ordinary turns and colons, not multiline messages.</li><li>No special understanding or earlier design rationale was provided by the student; the explanations above stick to observable code and project specs.</li></ul></section>
+<section class="card" id="verify"><h2>10. How to verify it</h2>
+<p>Run <code>python -m unittest discover tests</code> from the project root. The supplied suite reports 52 passing tests covering word counts, successor maps, seeded generation, fallback rules, spelling, mood, session save/load, commands, and history analysis.</p>
+<p>For the included original text, <code>build_session()</code> reports 642 words, 234 distinct words, 498 bigram keys, and 610 trigram keys. Those counts were measured from this project’s training file.</p></section>
+<section class="card" id="glossary"><h2>11. Glossary</h2>
+<ul><li><dfn tabindex="0" title="A key-value collection used for lookup">Dictionary</dfn>: stores values under keys.</li><li><dfn tabindex="0" title="A fixed, ordered sequence that can be a dictionary key">Tuple</dfn>: an immutable sequence.</li><li><dfn tabindex="0" title="A transition model that uses recent words to choose a next word">Markov chain</dfn>: a model where the next choice depends on a limited recent context.</li><li><dfn tabindex="0" title="A collection of unique items with fast membership checks">Set</dfn>: stores unique values and supports quick membership checks.</li><li><dfn tabindex="0" title="A measure of how similar two character sequences are">Similarity score</dfn>: a number used to rank spelling candidates.</li><li><dfn tabindex="0" title="A regular text pattern that can find and capture parts of a message">Regular expression</dfn>: a compact way to describe text matches.</li><li><dfn tabindex="0" title="A dictionary lookup from a group of preceding words to words seen after them">Successor map</dfn>: the Markov model's observed next-word choices.</li></ul>
+<p class="muted">Hover or tap the underlined terms for short definitions.</p></section>
+<footer>Built from the supplied CS 212 project files. Code excerpts are copied from the named source files. The interactive answer controls are native HTML disclosures and work offline.</footer>
+</main></div>
+<script>
+window.addEventListener('beforeprint', () => document.querySelectorAll('details').forEach(item => item.open = true));
+window.addEventListener('afterprint', () => document.querySelectorAll('details').forEach(item => item.open = false));
+</script>
+</body></html>
